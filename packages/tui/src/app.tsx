@@ -5,7 +5,7 @@ import { useTerminalDimensions } from "./util/terminal-dimensions"
 import "./component/spinner-renderable"
 import { Effect, Latch } from "effect"
 import { Service, type Endpoint } from "@opencode/client/effect/service"
-import { OpenCode, type SessionInfo } from "@opencode/client"
+import { OpenCode } from "@opencode/client"
 import { Global } from "@opencode/util/global"
 import { noTimeoutFetch } from "@opencode/util/no-timeout-fetch"
 import { ClipboardProvider, useClipboard } from "./context/clipboard"
@@ -78,8 +78,6 @@ import { claim } from "./util/highlights"
 import { DialogThemeList } from "./component/dialog-theme-list"
 import { DialogHelp } from "./ui/dialog-help"
 import { DialogAgent } from "./component/dialog-agent"
-import { DialogSessionList } from "./component/dialog-session-list"
-import { DialogOpen, DialogOpenKey, moveOpenSession } from "./component/dialog-open"
 import { SessionTabs } from "./component/session-tabs"
 import { clampSessionTabsWidth, sessionTabsFitVertically, SESSION_SIDEBAR_WIDTH } from "./ui/layout"
 import { createPaneResize } from "./ui/pane-resize"
@@ -98,7 +96,6 @@ import { ArgsProvider, useArgs, type Args } from "./context/args"
 import { openUrl } from "@opencode/util/open"
 import { PromptRefProvider, usePromptRef } from "./context/prompt"
 import { Config, ConfigProvider, useConfig } from "./config"
-import { newSessionLocation } from "./config/new-session-location"
 import { UpdateNotificationProvider, useUpdateNotification, type UpdateSource } from "./context/update-notification"
 import { PluginProvider, usePlugin, type PackageSource } from "./plugin/context"
 import { localPluginDirectories } from "./plugin/discovery"
@@ -117,40 +114,6 @@ import { PanelProvider, usePanel } from "./context/panel"
 import { MediaHost, MediaProvider, useMedia } from "./context/media"
 import { SessionFrame } from "./component/session-frame"
 import { createTuiClipboard } from "./clipboard"
-
-// Stopped while the media viewer is open: it shows one session's media, over that session.
-const appGlobalBindingCommands = ["session.list", "session.new", "open.menu"] as const
-
-const sessionTabBindingCommands = [
-  "session.tab.next",
-  "session.tab.previous",
-  "session.tab.next_unread",
-  "session.tab.previous_unread",
-  "session.tab.close",
-  "session.tab.reopen",
-  "session.tab.select.1",
-  "session.tab.select.2",
-  "session.tab.select.3",
-  "session.tab.select.4",
-  "session.tab.select.5",
-  "session.tab.select.6",
-  "session.tab.select.7",
-  "session.tab.select.8",
-  "session.tab.select.9",
-  "session.tab.select.10",
-] as const
-
-const pinnedSessionBindingCommands = [
-  "session.quick_switch.1",
-  "session.quick_switch.2",
-  "session.quick_switch.3",
-  "session.quick_switch.4",
-  "session.quick_switch.5",
-  "session.quick_switch.6",
-  "session.quick_switch.7",
-  "session.quick_switch.8",
-  "session.quick_switch.9",
-] as const
 
 const appBindingCommands = [
   "command.palette.show",
@@ -580,7 +543,6 @@ function App() {
       }).catch((error) => console.error("Failed to persist TUI layout", error))
     },
   })
-  const [openSessions, setOpenSessions] = createSignal<SessionInfo[]>([])
   // Toast once when an MCP server enters a failed or needs-auth state so the user knows to act,
   // without having to open the status panel. Tracking the last alerted status avoids re-toasting
   // the same problem on every refresh while still re-alerting if the state changes.
@@ -715,45 +677,6 @@ function App() {
     })
   })
 
-  let continued = false
-  createEffect(() => {
-    if (continued || !args.continue) return
-    continued = true
-    const location = data.location.default()
-    void client.api.session
-      .list({
-        limit: 1,
-        order: "desc",
-        parentID: null,
-        archived: false,
-        directory: location.directory,
-      })
-      .then((response) => {
-        const match = response.data[0]?.id
-        if (!match) return
-        if (!args.fork) {
-          route.navigate({ type: "session", sessionID: match, prompt: startupPrompt })
-          return
-        }
-        void client.api.session
-          .fork({ sessionID: match })
-          .then((result) => route.navigate({ type: "session", sessionID: result.id, prompt: startupPrompt }))
-          .catch(toast.error)
-      })
-      .catch(toast.error)
-  })
-
-  // Handle --session with --fork once.
-  let forked = false
-  createEffect(() => {
-    if (forked || !args.sessionID || !args.fork) return
-    forked = true
-    void client.api.session
-      .fork({ sessionID: args.sessionID })
-      .then((result) => route.navigate({ type: "session", sessionID: result.id, prompt: startupPrompt }))
-      .catch(toast.error)
-  })
-
   // Opens the release highlights once after an update, but only into an idle home screen during startup.
   const storage = useStorage()
   const paths = useTuiPaths()
@@ -790,145 +713,6 @@ function App() {
           dialog.replace(() => <CommandPaletteDialog />)
         },
       },
-      {
-        name: "session.list",
-        title: "Switch session",
-        category: "Session",
-        suggested: data.session.list().length > 0,
-        slash: { name: "sessions", aliases: ["resume", "continue"] },
-        run: () => {
-          dialog.replace(() => <DialogSessionList />)
-        },
-      },
-      {
-        name: "session.new",
-        title: "New session",
-        suggested: route.data.type === "session",
-        category: "Session",
-        slash: { name: "new" },
-        run: () => {
-          const model = local.model.current()
-          const agent = local.agent.current()
-          const current =
-            route.data.type === "session"
-              ? (data.session.get(route.data.sessionID)?.location ?? location.ref)
-              : undefined
-          route.navigate({
-            type: "home",
-            location: newSessionLocation(
-              config.data.session.new_location,
-              data.location.default().directory,
-              current,
-              location.error?.location,
-            ),
-          })
-          if (agent) local.agent.set(agent.id)
-          if (model) local.model.set(model)
-          dialog.clear()
-        },
-      },
-      {
-        name: "session.clear",
-        title: "Clear session",
-        category: "Session",
-        slash: { name: "clear" },
-        run: () => {
-          const model = local.model.current()
-          const agent = local.agent.current()
-          const current =
-            route.data.type === "session"
-              ? (data.session.get(route.data.sessionID)?.location ?? location.ref)
-              : undefined
-          sessionTabs.close()
-          route.navigate({
-            type: "home",
-            location: newSessionLocation(
-              config.data.session.new_location,
-              data.location.default().directory,
-              current,
-              location.error?.location,
-            ),
-          })
-          if (agent) local.agent.set(agent.id)
-          if (model) local.model.set(model)
-          dialog.clear()
-        },
-      },
-      {
-        name: "open.menu",
-        title: "Open session or project",
-        category: "Session",
-        slash: { name: "open", aliases: ["projects", "project"] },
-        run: () => {
-          if (dialog.key === DialogOpenKey) return
-          dialog.replace(() => <DialogOpen sessions={openSessions()} onLoad={setOpenSessions} />, undefined, {
-            key: DialogOpenKey,
-            size: "large",
-          })
-        },
-      },
-      ...Array.from({ length: 9 }, (_, i) => ({
-        name: `session.quick_switch.${i + 1}`,
-        title: `Switch to session in quick slot ${i + 1}`,
-        category: "Session",
-        palette: undefined,
-        enabled: () => !sessionTabs.enabled(),
-        run: () => local.session.quickSwitch(i + 1),
-      })),
-      {
-        name: "session.tab.next",
-        title: "Next tab",
-        category: "Session",
-        palette: undefined,
-        enabled: sessionTabs.enabled,
-        run: () => sessionTabs.cycle(1),
-      },
-      {
-        name: "session.tab.previous",
-        title: "Previous tab",
-        category: "Session",
-        palette: undefined,
-        enabled: sessionTabs.enabled,
-        run: () => sessionTabs.cycle(-1),
-      },
-      {
-        name: "session.tab.next_unread",
-        title: "Next unread tab",
-        category: "Session",
-        palette: undefined,
-        enabled: sessionTabs.enabled,
-        run: () => sessionTabs.cycleUnread(1),
-      },
-      {
-        name: "session.tab.previous_unread",
-        title: "Previous unread tab",
-        category: "Session",
-        palette: undefined,
-        enabled: sessionTabs.enabled,
-        run: () => sessionTabs.cycleUnread(-1),
-      },
-      {
-        name: "session.tab.close",
-        title: "Close tab",
-        category: "Session",
-        enabled: sessionTabs.enabled,
-        run: () => sessionTabs.close(),
-      },
-      {
-        name: "session.tab.reopen",
-        title: "Reopen closed tab",
-        category: "Session",
-        enabled: sessionTabs.enabled,
-        run: () => sessionTabs.reopen(),
-      },
-      ...Array.from({ length: 10 }, (_, i) => ({
-        name: `session.tab.select.${i + 1}`,
-        title: `Switch to tab ${i + 1}`,
-        category: "Session",
-        palette: undefined,
-        enabled: sessionTabs.enabled,
-        run: () => sessionTabs.selectIndex(i),
-      })),
       {
         name: "model.list",
         title: "Switch model",
@@ -1341,24 +1125,6 @@ function App() {
     bindings: ["terminal.suspend"],
   }))
 
-  Keymap.createLayer(() => ({
-    mode: "global",
-    enabled: () => !media.viewer(),
-    bindings: appGlobalBindingCommands,
-  }))
-
-  Keymap.createLayer(() => ({
-    mode: "global",
-    enabled: () => sessionTabs.enabled() && !media.viewer(),
-    bindings: sessionTabBindingCommands,
-  }))
-
-  Keymap.createLayer(() => ({
-    mode: "global",
-    enabled: () => !sessionTabs.enabled() && !media.viewer(),
-    bindings: pinnedSessionBindingCommands,
-  }))
-
   // A route change, however it comes, closes the viewer over the session it left.
   createEffect(
     on(
@@ -1400,14 +1166,7 @@ function App() {
     })
   })
 
-  event.on("session.moved", (evt) => {
-    setOpenSessions((sessions) =>
-      sessions.map((session) => (session.id !== evt.data.sessionID ? session : moveOpenSession(session, evt))),
-    )
-  })
-
   event.on("session.deleted", (evt) => {
-    setOpenSessions((sessions) => sessions.filter((session) => session.id !== evt.data.sessionID))
     if (route.data.type === "session" && route.data.sessionID === evt.data.sessionID) {
       const title = active?.id === evt.data.sessionID ? active.title : undefined
       route.navigate({ type: "home" })

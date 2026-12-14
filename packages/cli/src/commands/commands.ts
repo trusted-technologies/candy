@@ -1,6 +1,5 @@
 import { Argument, Flag, GlobalFlag } from "effect/cli"
 import { Schema } from "effect"
-import { CliFlag } from "../framework/flag"
 import { Spec } from "../framework/spec"
 import { inferServerURL, parseServerURL } from "../services/service-urls"
 import { Updater } from "../services/updater"
@@ -78,16 +77,6 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
     directory: Argument.String("directory").pipe(
       Argument.withDescription("Directory to start OpenCode in"),
       Argument.optional,
-    ),
-    continue: Flag.Boolean("continue").pipe(
-      Flag.withAlias("c"),
-      Flag.withDescription("Continue the last session"),
-      Flag.withDefault(false),
-    ),
-    session: Flag.String("session").pipe(
-      Flag.withAlias("s"),
-      Flag.withDescription("Session ID to continue, or to create if it does not exist"),
-      Flag.optional,
     ),
     prompt: Flag.String("prompt").pipe(Flag.withAlias("p"), Flag.withDescription("Prompt to use"), Flag.optional),
   },
@@ -385,20 +374,6 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       description: "Start the minimal interactive interface",
       globalFlags: ServerFlags,
       params: {
-        continue: Flag.Boolean("continue").pipe(
-          Flag.withAlias("c"),
-          Flag.withDescription("Continue the last session"),
-          Flag.withDefault(false),
-        ),
-        session: Flag.String("session").pipe(
-          Flag.withAlias("s"),
-          Flag.withDescription("Session ID to continue, or to create if it does not exist"),
-          Flag.optional,
-        ),
-        fork: Flag.Boolean("fork").pipe(
-          Flag.withDescription("Fork the session when continuing"),
-          Flag.withDefault(false),
-        ),
         replay: Flag.Boolean("replay").pipe(
           Flag.withDescription("Restore session history on resume and resize (disable with --no-replay)"),
           Flag.optional,
@@ -425,24 +400,6 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           Argument.withDescription("Message to send"),
           Argument.variadic({ min: 0 }),
         ),
-        continue: Flag.Boolean("continue").pipe(
-          Flag.withAlias("c"),
-          Flag.withDescription("Continue the last session"),
-          Flag.withDefault(false),
-        ),
-        session: Flag.String("session").pipe(
-          Flag.withAlias("s"),
-          Flag.withDescription("Session ID to continue, or to create if it does not exist"),
-          Flag.optional,
-        ),
-        fork: Flag.Boolean("fork").pipe(
-          Flag.withDescription("Fork the session before continuing"),
-          Flag.withDefault(false),
-        ),
-        worktree: CliFlag.optionalValue("worktree", "name").pipe(
-          Flag.withAlias("w"),
-          Flag.withDescription("Start a new session in a new git worktree, optionally with this name"),
-        ),
         model: Flag.String("model").pipe(
           Flag.withAlias("m"),
           Flag.withDescription("Model to use in the format provider/model#variant"),
@@ -459,65 +416,9 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           Flag.atMost(100),
         ),
         title: Flag.String("title").pipe(Flag.withDescription("Session title"), Flag.optional),
-        archived: Flag.Boolean("archived").pipe(
-          Flag.withDescription(
-            "Create the session archived so it stays out of session lists (useful for scripted or CI runs)",
-          ),
-          Flag.withDefault(false),
-        ),
         thinking: Flag.Boolean("thinking").pipe(Flag.withDescription("Show thinking blocks"), Flag.withDefault(false)),
         ...PermissionParams,
       },
-    }),
-    Spec.make("session", {
-      description: "Manage sessions",
-      globalFlags: ServerFlags,
-      commands: [
-        Spec.make("list", {
-          description: "List top-level sessions in the current project, newest first",
-          params: {
-            maxCount: Flag.Int("max-count").pipe(
-              Flag.withAlias("n"),
-              Flag.withSchema(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
-              Flag.withDescription("Limit to N most recent sessions (default: 100)"),
-              Flag.optional,
-            ),
-            format: Flag.Literals("format", ["table", "json"]).pipe(
-              Flag.withDescription("Output format"),
-              Flag.withDefault("table"),
-            ),
-          },
-        }),
-        Spec.make("delete", {
-          description: "Delete a session and its child sessions",
-          params: {
-            sessionID: Argument.String("sessionID").pipe(Argument.withDescription("Session ID to delete")),
-          },
-        }),
-        Spec.make("export", {
-          description: "Export session data as JSON",
-          params: {
-            session: Argument.String("session").pipe(
-              Argument.withDescription("Session ID to export"),
-              Argument.optional,
-            ),
-            sanitize: Flag.Boolean("sanitize").pipe(
-              Flag.withDescription("Redact sensitive transcript and file data"),
-              Flag.withDefault(false),
-            ),
-          },
-        }),
-        Spec.make("import", {
-          description: "Import session data from a JSON file or URL",
-          params: {
-            file: Argument.String("file").pipe(Argument.withDescription("JSON file or URL to import")),
-            directory: Flag.String("directory").pipe(
-              Flag.withDescription("Directory in which to import the session"),
-              Flag.optional,
-            ),
-          },
-        }),
-      ],
     }),
     Spec.make("service", {
       description: "Manage the background server",

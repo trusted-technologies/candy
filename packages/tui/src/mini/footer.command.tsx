@@ -452,14 +452,6 @@ export function RunCommandMenuBody(props: {
         footer: "/compact",
         keywords: "compact session context",
       },
-      {
-        action: "slash",
-        category: "Session",
-        name: "new",
-        display: "New session",
-        footer: "/new",
-        keywords: "new session clear",
-      },
     ]
     const agent: CommandEntry[] = [
       {

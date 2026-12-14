@@ -27,8 +27,6 @@ export type MiniCommandInput = {
   paths: { home: string; state: string; log: string }
 }
 
-type Model = MiniFrontendInput["model"]
-
 class MiniInputError extends Error {}
 
 export async function runMini(input: MiniCommandInput) {
@@ -79,35 +77,6 @@ export async function runMini(input: MiniCommandInput) {
           resume: target.resume,
         }
       }
-      const create = (
-        client: OpenCodeClient,
-        next: {
-          location: { directory: string }
-          agent: string | undefined
-          model: Model
-          variant: string | undefined
-        },
-        signal?: AbortSignal,
-      ) =>
-        resolveSessionTarget({
-          client,
-          location: { directory: next.location.directory },
-          agent: next.agent,
-          environment,
-          model: next.model
-            ? { providerID: next.model.providerID, id: next.model.modelID, variant: next.variant }
-            : undefined,
-          prepare,
-          signal,
-        }).then((target) => ({
-          sessionID: target.session.id,
-          sessionTitle: target.session.title,
-          location: target.location,
-          model: target.model ? { providerID: target.model.providerID, modelID: target.model.id } : undefined,
-          variant: target.model?.variant,
-          agent: target.agent,
-          resume: false,
-        }))
       const frontend = await frontendTask
       return frontend.runMiniFrontend({
         host: createMiniHost({ terminal, directory, paths: input.paths }),
@@ -115,7 +84,6 @@ export async function runMini(input: MiniCommandInput) {
         directory,
         target: resolveTarget,
         reconnect: connection.reconnect,
-        createSession: create,
         agent: input.agent,
         model,
         variant: requested?.variant,

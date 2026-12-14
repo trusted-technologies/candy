@@ -3,7 +3,6 @@ import { Model } from "@opencode/schema/model"
 import path from "node:path"
 import { errorMessage } from "./util/error"
 
-const SESSION_PAGE_LIMIT = 50
 
 export type SessionTarget = {
   session: SessionInfo
@@ -42,15 +41,12 @@ export async function resolveSessionTarget(input: {
   prepare: SessionTargetPreparation
   signal?: AbortSignal
 }): Promise<SessionTarget> {
-  const selection = await selectSession(input)
-  const selected = selection.session
-  const location =
-    selection.location ??
-    (await resolveLocation(
-      input.client,
-      selected ? { directory: selected.location.directory } : input.location,
-      input.signal,
-    ))
+  const page = await input.client.session.list(
+    { parentID: null, limit: 1 },
+    ...requestOptions(input.signal),
+  )
+  const selected = page.data[0]
+  const location = await resolveLocation(input.client, selected?.location ?? input.location, input.signal)
   const prepared = await input.prepare({
     client: input.client,
     location,
@@ -64,7 +60,6 @@ export async function resolveSessionTarget(input: {
     (await input.client.session
       .create(
         {
-          id: input.session,
           agent: prepared.agent,
           model: prepared.model,
           location: { directory: location.directory },
@@ -93,43 +88,6 @@ export function parseSessionTargetModel(value?: string): ModelRef | undefined {
   if (!value) return
   const model = Model.Ref.parse(value)
   return { providerID: model.providerID, id: model.id, variant: model.variant }
-}
-
-async function selectSession(input: {
-  client: OpenCodeClient
-  location?: { directory?: string }
-  continue?: boolean
-  session?: string
-  fork?: boolean
-  signal?: AbortSignal
-}) {
-  const explicit = input.session ? await findSession(input.client, input.session, input.signal) : undefined
-  if (input.session && !explicit) {
-    if (input.fork) throw new Error("Session not found")
-    return { session: undefined }
-  }
-  if (explicit)
-    return {
-      session: input.fork
-        ? await input.client.session
-            .fork({ sessionID: explicit.id }, ...requestOptions(input.signal))
-            .catch((error) => {
-              throw new SessionTargetMutationError(error)
-            })
-        : explicit,
-    }
-  if (!input.continue) return { session: undefined }
-
-  const location = await resolveLocation(input.client, input.location, input.signal)
-  const selected = await latestSession(input.client, location, undefined, input.signal)
-  if (!selected) return { session: undefined, location }
-  return {
-    session: input.fork
-      ? await input.client.session.fork({ sessionID: selected.id }, ...requestOptions(input.signal)).catch((error) => {
-          throw new SessionTargetMutationError(error)
-        })
-      : selected,
-  }
 }
 
 /** Create a new worktree of the location's project, keeping the caller's subfolder when the worktree has it. */
@@ -163,29 +121,6 @@ export function findSession(client: OpenCodeClient, sessionID: string, signal?: 
     if (error && typeof error === "object" && "_tag" in error && error._tag === "SessionNotFoundError") return undefined
     throw error
   })
-}
-
-async function latestSession(
-  client: OpenCodeClient,
-  location: LocationGetOutput,
-  cursor?: string,
-  signal?: AbortSignal,
-): Promise<SessionInfo | undefined> {
-  const page = await client.session.list(
-    {
-      directory: location.directory,
-      parentID: null,
-      archived: false,
-      limit: SESSION_PAGE_LIMIT,
-      order: "desc",
-      ...(cursor ? { cursor } : {}),
-    },
-    ...requestOptions(signal),
-  )
-  const selected = page.data.find((session) => session.location.directory === location.directory)
-  if (selected) return selected
-  if (!page.cursor.next || page.data.length === 0) return
-  return latestSession(client, location, page.cursor.next, signal)
 }
 
 function resolveLocation(client: OpenCodeClient, location?: { directory?: string }, signal?: AbortSignal) {

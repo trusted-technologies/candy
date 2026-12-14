@@ -32,6 +32,7 @@ import { SessionShell } from "./shell.js"
 import { SessionSkill } from "./skill.js"
 import { SessionSchema } from "./schema.js"
 import { SessionStore } from "./store.js"
+import { candySession } from "./candy.js"
 import { SessionSynthetic } from "./synthetic.js"
 
 type PromptRequest = SessionPrompt.Input & {
@@ -83,12 +84,12 @@ export const make = Effect.fn("Session.make")(function* () {
   })
   const archive = Effect.fn("Session.archive")(function* (sessionID: SessionSchema.ID) {
     const session = yield* get(sessionID)
-    if (session.time.archived) return
+    if (sessionID === candySession || session.time.archived) return
     yield* bus.publish(SessionEvent.Archived, { sessionID })
   })
   const unarchive = Effect.fn("Session.unarchive")(function* (sessionID: SessionSchema.ID) {
     const session = yield* get(sessionID)
-    if (!session.time.archived) return
+    if (sessionID === candySession || !session.time.archived) return
     yield* bus.publish(SessionEvent.Unarchived, { sessionID })
   })
   const setMetadata = Effect.fn("Session.setMetadata")(function* (

@@ -6,7 +6,6 @@ import { useClipboard } from "../../context/clipboard"
 import { useToast } from "../../ui/toast"
 import { useClient } from "../../context/client"
 import { errorMessage } from "../../util/error"
-import { DialogFork } from "./dialog-fork"
 import { usePromptRestore } from "../../prompt/restore"
 import { appendToSessionPrompt } from "../../component/prompt/draft-stash"
 
@@ -71,16 +70,6 @@ export function DialogMessage(props: { messageID: string; sessionID: string }) {
             } catch (error) {
               toast.error(error)
             }
-          },
-        },
-        {
-          title: "Fork",
-          value: "session.fork",
-          description: "create a new session",
-          onSelect: (dialog) => {
-            const value = message()
-            if (!value || value.type !== "user") return
-            dialog.replace(() => <DialogFork sessionID={props.sessionID} messageID={props.messageID} />)
           },
         },
       ]}

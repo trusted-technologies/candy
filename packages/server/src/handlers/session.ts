@@ -26,6 +26,7 @@ import {
   MessageNotFoundError,
   ServiceUnavailableError,
   SessionBusyError,
+  SessionNotFoundError,
   SkillNotFoundError,
 } from "@opencode/protocol/errors"
 import { AbsolutePath } from "@opencode/core/schema"
@@ -126,6 +127,12 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
       .handle(
         "session.create",
         Effect.fnUntraced(function* (ctx) {
+          // Child workers are created internally by the job runner, never by a chat client.
+          if (ctx.payload.parentID)
+            return yield* new SessionNotFoundError({
+              sessionID: ctx.payload.parentID,
+              message: "Creating additional chats is disabled",
+            })
           return {
             data: yield* session
               .create({
@@ -135,9 +142,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                 model: ctx.payload.model,
                 metadata: ctx.payload.metadata,
                 permissions: ctx.payload.permissions,
-                ...(ctx.payload.parentID === undefined
-                  ? { location: ctx.payload.location ?? { directory: AbsolutePath.make(process.cwd()) } }
-                  : { parentID: ctx.payload.parentID }),
+                location: ctx.payload.location ?? { directory: AbsolutePath.make(process.cwd()) },
               })
               .pipe(
                 Effect.catchTag("Session.NotFoundError", missingSession),
@@ -240,18 +245,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
       )
       .handle(
         "session.fork",
-        Effect.fnUntraced(function* (ctx) {
-          return {
-            data: yield* session.fork({ sessionID: ctx.params.sessionID, before: ctx.payload.before }).pipe(
-              Effect.catchTag("Session.NotFoundError", missingSession),
-              Effect.catchTag("Session.MessageNotFoundError", missingMessage),
-              Effect.catchTag(
-                "Session.ForkEmptyError",
-                (error) => new InvalidRequestError({ message: error.message, kind: "empty_session" }),
-              ),
-            ),
-          }
-        }),
+        () => Effect.fail(new InvalidRequestError({ message: "Candy has a single conversation" })),
       )
       .handle(
         "session.switchAgent",

@@ -4,7 +4,6 @@ export * from "./session/schema.js"
 import { AI } from "@opencode/ai/effect"
 import { DateTime, Effect, Layer, Context, Option, Stream } from "effect"
 import { ListAnchor, ListCursor, ListFilter } from "@opencode/schema/session"
-import { and, desc, eq } from "drizzle-orm"
 import { Project } from "./project.js"
 import { Model } from "@opencode/schema/model"
 import { Location } from "./location.js"
@@ -13,11 +12,8 @@ import { SessionMessage } from "./session/message.js"
 import { PromptInput } from "@opencode/schema/prompt-input"
 import { Bus } from "./bus.js"
 import { Instance } from "./instance/service.js"
-import { Plugin } from "./plugin/service.js"
-import { PluginHooks } from "./plugin/hooks.js"
 import { Database } from "./database/database.js"
 import { SessionProjector } from "./session/projector.js"
-import { SessionMessageTable } from "./session/sql.js"
 import { SessionBlob } from "./session/blob.js"
 import { SessionSchema } from "./session/schema.js"
 import { RelativePath } from "./schema.js"
@@ -28,6 +24,7 @@ import { Slug } from "./util/slug.js"
 import path from "path"
 import { SessionRunner } from "./session/runner/index.js"
 import { SessionStore } from "./session/store.js"
+import { candySession } from "./session/candy.js"
 import { SessionExecution } from "./session/execution.js"
 import {
   AttachmentError,
@@ -51,7 +48,6 @@ import { LayerNode } from "@opencode/util/effect/layer-node"
 import { CodeModeRepl } from "./codemode/repl.js"
 import { SessionEvent } from "./session/event.js"
 import { SessionInbox } from "./session/inbox.js"
-import { InstructionState } from "./session/instruction-state.js"
 import { SessionGenerate } from "./session/generate.js"
 import { SessionCommand } from "./session/command.js"
 import {
@@ -75,7 +71,6 @@ import { Environment } from "./environment/index.js"
 import { Environments } from "./environments.js"
 import { SessionCwd } from "./session/cwd.js"
 import { SessionEnvironment } from "./session/environment.js"
-import { InstructionEntry } from "./session/instruction-entry.js"
 
 // get project -> project.locations
 //
@@ -320,7 +315,8 @@ const layer = Layer.effect(
 
     const result = Service.of({
       create: Effect.fn("Session.create")(function* (input) {
-        const sessionID = input.id ?? SessionSchema.ID.create()
+        const sessionID = input.parentID ? input.id ?? SessionSchema.ID.create() : candySession
+        if (input.parentID && sessionID === candySession) return yield* new NotFoundError({ sessionID })
         const recorded = yield* store.get(sessionID)
         if (recorded) return recorded
         const parent = input.parentID ? yield* store.get(input.parentID) : undefined
@@ -376,59 +372,7 @@ const layer = Layer.effect(
         // TODO: Restore recorded sessions onto replacement synchronized workspaces in a future API slice.
         return yield* result.get(sessionID).pipe(Effect.orDie)
       }),
-      fork: Effect.fn("Session.fork")(function* (input) {
-        const parent = yield* result.get(input.sessionID)
-        const boundary = yield* db
-          .select({ id: SessionMessageTable.id })
-          .from(SessionMessageTable)
-          .where(
-            and(
-              eq(SessionMessageTable.session_id, input.sessionID),
-              input.before ? eq(SessionMessageTable.id, input.before) : undefined,
-            ),
-          )
-          .orderBy(desc(SessionMessageTable.seq))
-          .limit(1)
-          .get()
-          .pipe(Effect.orDie)
-        if (!boundary && input.before)
-          return yield* new MessageNotFoundError({
-            sessionID: input.sessionID,
-            messageID: input.before,
-          })
-        if (!boundary) return yield* new ForkEmptyError({ sessionID: input.sessionID })
-        const sessionID = SessionSchema.ID.create()
-        const inherited = yield* db
-          .transaction(() =>
-            Effect.all({
-              instructions: InstructionState.current(db, parent.id),
-              instructionEntries: InstructionEntry.snapshot(db, parent.id),
-            }),
-          )
-          .pipe(Effect.orDie)
-        // The projector seeds the fork from the parent's instruction state at the boundary when it can; these newest
-        // values are its fallback.
-        // The parent's location, not the caller's, decides whether the copy's media is stored as blobs.
-        const media = yield* mediaBlob(parent)
-        yield* bus
-          .publish(SessionEvent.Forked, {
-            sessionID,
-            parentID: parent.id,
-            boundary: { type: input.before ? "before" : "through", messageID: boundary.id },
-            ...inherited,
-          })
-          .pipe(Effect.provideService(SessionBlob.ForkMedia, media))
-        const forked = yield* result.get(sessionID).pipe(Effect.orDie)
-        yield* Effect.gen(function* () {
-          yield* Plugin.awaitActivation
-          const hooks = yield* PluginHooks.Service
-          yield* hooks.trigger("session", "fork", { sessionID })
-        }).pipe(
-          instances.provide(forked),
-          Effect.catchCause((cause) => Effect.logWarning("fork hook failed", { sessionID, cause })),
-        )
-        return forked
-      }),
+      fork: (input) => Effect.fail(new NotFoundError({ sessionID: input.sessionID })),
       get: sessions.operations.get,
       environment: Effect.fn("Session.environment")(function* (input) {
         yield* result.get(input.sessionID)
@@ -437,6 +381,7 @@ const layer = Layer.effect(
       }),
       view: (input) => sessions.operations.view(input.sessionID, input),
       remove: Effect.fn("Session.remove")(function* (sessionID) {
+        if (sessionID === candySession) return yield* new NotFoundError({ sessionID })
         yield* result.get(sessionID)
         yield* execution.interrupt(sessionID)
         yield* execution.awaitIdle(sessionID)

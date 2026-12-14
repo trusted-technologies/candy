@@ -40,9 +40,6 @@ test("mini handler passes resolved CLI keybinds to the runtime", async () => {
   try {
     await Effect.runPromise(
       handler({
-        continue: false,
-        session: Option.none(),
-        fork: false,
         replay: true as never,
         replayLimit: Option.none(),
         model: Option.none(),

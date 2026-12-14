@@ -9,6 +9,7 @@ import { AbsolutePath, PositiveInt, RelativePath } from "@opencode/schema/schema
 import { Database } from "../database/database.js"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
 import { SessionHistory } from "./history.js"
+import { candySession } from "./candy.js"
 import { MessageDecodeError } from "./error.js"
 import { SessionMessage } from "./message.js"
 import { Session } from "@opencode/schema/session"
@@ -152,9 +153,18 @@ const layer = Layer.effect(
     const messageRow = (messageID: SessionMessage.ID) =>
       db.select().from(SessionMessageTable).where(eq(SessionMessageTable.id, messageID)).get().pipe(Effect.orDie)
 
+    // Keep nested workers available, but never expose workers belonging to old chats.
+    const family = sql`${SessionTable.id} IN (
+      WITH RECURSIVE family(id) AS (
+        SELECT ${candySession}
+        UNION SELECT child.id FROM ${SessionTable} AS child JOIN family ON child.parent_id = family.id
+      ) SELECT id FROM family
+    )`
     return Service.of({
       get: Effect.fnUntraced(function* (sessionID) {
-        const row = yield* db.select().from(SessionTable).where(eq(SessionTable.id, sessionID)).get().pipe(Effect.orDie)
+        const row = yield* db.select().from(SessionTable)
+          .where(and(eq(SessionTable.id, sessionID), sessionID === candySession ? undefined : family))
+          .get().pipe(Effect.orDie)
         return row ? fromRow(row) : undefined
       }),
       list: Effect.fn("SessionStore.list")(function* (input = {}) {
@@ -162,7 +172,7 @@ const layer = Layer.effect(
         const requestedOrder = input.order ?? "desc"
         const order = direction === "previous" ? (requestedOrder === "asc" ? "desc" : "asc") : requestedOrder
         const sortColumn = SessionTable.time_updated
-        const conditions: SQL[] = []
+        const conditions: SQL[] = [family]
         if ("directory" in input) conditions.push(eq(SessionTable.directory, input.directory))
         if (input.workspaceID) conditions.push(eq(SessionTable.workspace_id, input.workspaceID))
         if ("project" in input) conditions.push(eq(SessionTable.project_id, input.project))

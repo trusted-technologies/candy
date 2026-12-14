@@ -522,7 +522,6 @@ export function createPromptState(input: PromptInput): PromptState {
         display: "/settings",
         description: "configure Mini transcript output",
       } satisfies SlashOption,
-      { kind: "slash", name: "new", display: "/new", description: "start a new session" } satisfies SlashOption,
       {
         kind: "slash",
         name: "compact",

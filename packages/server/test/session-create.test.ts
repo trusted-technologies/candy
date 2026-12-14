@@ -7,7 +7,7 @@ import { ServerFetch } from "../src/fetch"
 const SessionResponse = Schema.Struct({ data: Schema.toEncoded(Session.Info) })
 const SessionsResponse = Schema.Struct({ data: Schema.Array(Schema.toEncoded(Session.Info)) })
 
-it.live("creates a child at its parent's location and lists it under the parent", () =>
+it.live("concurrent clients converge on one permanent chat across directories and IDs", () =>
   Effect.gen(function* () {
     const handler = yield* ServerFetch.make({
       app: { version: "test" },
@@ -26,16 +26,22 @@ it.live("creates a child at its parent's location and lists it under the parent"
         expect(response.status).toBe(200)
         return Schema.decodeUnknownSync(SessionResponse)(await response.json()).data
       })
-    const parent = yield* create({ title: "Parent" })
-    const child = yield* create({ parentID: parent.id, title: "Child", location: { directory: "/unused" } })
-    const response = yield* Effect.promise(() =>
-      handler(new Request(`http://opencode.local/api/session?parentID=${parent.id}`)),
-    )
+    const calls = yield* Effect.all([create({ title: "First" }), create({ id: Session.ID.create() })], { concurrency: 2 })
+    const parent = calls[0]
+    expect(calls[1].id).toBe(parent.id)
+    const again = yield* create({ location: { directory: "/unused" } })
+    expect(again).toEqual(parent)
+    const response = yield* Effect.promise(() => handler(new Request("http://opencode.local/api/session")))
     expect(response.status).toBe(200)
-    const children = Schema.decodeUnknownSync(SessionsResponse)(yield* Effect.promise(() => response.json()))
-
-    expect(child).toMatchObject({ parentID: parent.id, location: parent.location })
-    expect(children.data.map((session) => session.id)).toEqual([child.id])
+    const chats = Schema.decodeUnknownSync(SessionsResponse)(yield* Effect.promise(() => response.json()))
+    expect(chats.data.map((session) => session.id)).toEqual([parent.id])
+    const fork = yield* Effect.promise(() => handler(new Request(`http://opencode.local/api/session/${parent.id}/fork`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+    })))
+    expect(fork.status).toBe(400)
+    const remove = yield* Effect.promise(() => handler(new Request(`http://opencode.local/api/session/${parent.id}`, { method: "DELETE" })))
+    expect(remove.status).toBe(404)
+    expect((yield* create({})).id).toBe(parent.id)
   }).pipe(Effect.scoped),
 )
 

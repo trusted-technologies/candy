@@ -1,0 +1,7 @@
+__pycache__/
+.media-*/
+*.sqlite3*
+*.env*
+node_modules/
+media/
+*.sock
