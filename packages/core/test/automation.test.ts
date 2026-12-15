@@ -30,6 +30,7 @@ import { ProjectTable } from "@opencode/core/project/sql"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
 import { SessionEvent } from "@opencode/core/session/event"
+import { candySession } from "../src/session/candy.js"
 import { SessionMessage } from "@opencode/core/session/message"
 import { SessionProjector } from "@opencode/core/session/projector"
 import { SessionExecution } from "@opencode/core/session/execution"
@@ -329,7 +330,7 @@ const automationLayer = AppNodeBuilder.build(
 const it = testEffect(automationLayer)
 // Input blocks are a full Code Mode feature.
 
-const sessionID = Session.ID.make("ses_automation_test")
+const sessionID = candySession
 const otherID = Session.ID.make("ses_automation_other")
 const invocation = Permission.invocation({
   sessionID,
@@ -339,7 +340,11 @@ const invocation = Permission.invocation({
 })
 
 const insertSession = (id: Session.ID, directory: string) =>
-  Session.Service.use((sessions) => sessions.create({ id, location: { directory: AbsolutePath.make(directory) } }))
+  Session.Service.use((sessions) =>
+    id === candySession
+      ? sessions.create({ id, location: { directory: AbsolutePath.make(directory) } })
+      : sessions.create({ id, parentID: candySession }),
+  )
 
 const creator = Session.Service.use((sessions) => sessions.get(sessionID))
 
@@ -391,7 +396,10 @@ const pendingIDs = pending.pipe(Effect.map((rows) => rows.map((row) => row.id)))
 /** Moves pending prompts into the transcript, as a running Session would. */
 const deliver = Effect.gen(function* () {
   const { db } = yield* Database.Service
-  yield* SessionInbox.promote(db, yield* Bus.Service, sessionID, "steer")
+  const bus = yield* Bus.Service
+  while (yield* SessionInbox.promote(db, bus, sessionID, "input")) {
+    // Queued timer requests are delivered one at a time.
+  }
 })
 const messageID = (automation: Automation.Info, run: number) =>
   SessionMessage.ID.make(`msg_${automation.id}_${run}${automation.action.type === "code" ? "_send" : ""}`)
@@ -401,6 +409,26 @@ const code = (text: string, args?: Schema.Json) => ({ type: "code" as const, cod
 const every = (value: string) => ({ type: "every" as const, every: value })
 
 describe("Automation", () => {
+  it.effect("keeps a shared-session timer out of an active Telegram turn", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const timer = yield* automations.create({
+        sessionID: candySession,
+        name: "check",
+        trigger: { type: "at", at: "in 1 minute" },
+        action: prompt("check status"),
+      })
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      const { db } = yield* Database.Service
+      const bus = yield* Bus.Service
+      expect(yield* SessionInbox.promote(db, bus, candySession, "steer")).toBe(0)
+      expect(yield* pendingIDs).toEqual([messageID(timer, 1)])
+      expect(yield* SessionInbox.promote(db, bus, candySession, "input")).toBe(1)
+      expect(yield* pendingIDs).toEqual([])
+    }),
+  )
+
   it.effect("runs an at automation once, into the creating Session by default", () =>
     Effect.gen(function* () {
       const automations = yield* setup()
@@ -430,7 +458,7 @@ describe("Automation", () => {
       const { db } = yield* Database.Service
       expect(yield* SessionInbox.find(db, messageID(automation, 1))).toMatchObject({
         type: "user",
-        delivery: "steer",
+        delivery: "queue",
         payload: { text: "check the build", metadata: { automation: { id: automation.id, name: "build", run: 1 } } },
       })
       expect(yield* automations.get(automation.id)).toMatchObject({
@@ -979,7 +1007,10 @@ describe("Automation", () => {
     Effect.gen(function* () {
       const automations = yield* setup()
       const sessions = yield* Session.Service
-      const sandboxed = yield* sessions.create({
+      const sandboxed = yield* sessions.get(sessionID)
+      yield* (yield* Bus.Service).publish(SessionEvent.Moved, {
+        sessionID,
+        projectID: sandboxed.projectID,
         location: {
           directory: AbsolutePath.make(enabledDirectory),
           workspaceID: Workspace.ID.make("wrk_automation_create"),
@@ -1534,6 +1565,11 @@ describe("Automation", () => {
 
       // The caller lives in another project whose location has automations on.
       yield* insertSession(otherID, enabledDirectory)
+      yield* (yield* Bus.Service).publish(SessionEvent.Moved, {
+        sessionID: otherID,
+        projectID: (yield* creator).projectID,
+        location: { directory: AbsolutePath.make(enabledDirectory) },
+      })
       const { db } = yield* Database.Service
       yield* db
         .insert(ProjectTable)
@@ -2336,7 +2372,7 @@ describe("Automation", () => {
         const { db } = yield* Database.Service
         expect(yield* SessionInbox.find(db, messageID(automation, 3))).toMatchObject({
           type: "user",
-          delivery: "steer",
+          delivery: "queue",
           payload: { text: "All checks passed", metadata: { automation: { id: automation.id, run: 3 } } },
         })
         expect(yield* automations.get(automation.id)).toMatchObject({
@@ -2448,7 +2484,7 @@ describe("Automation", () => {
         })
         const deep = yield* create(nested.id, { subagent: "helper" })
         const denied = yield* sessions.create({
-          location: { directory: AbsolutePath.make(enabledDirectory) },
+          parentID: sessionID,
           permissions: [{ action: "subagent", resource: "helper", effect: "deny" }],
         })
         const blocked = yield* create(denied.id, { subagent: "helper" })
@@ -2494,7 +2530,9 @@ describe("Automation", () => {
         expect(wakes.toSorted()).toEqual(
           [sessionID, sessionID, sessionID, sessionID, sessionID, nested.id, denied.id].toSorted(),
         )
-        expect((yield* sessions.list({ parentID: sessionID })).data.map((session) => session.id)).toEqual([middle.id])
+        expect((yield* sessions.list({ parentID: sessionID })).data.map((session) => session.id).sort()).toEqual(
+          [middle.id, denied.id].sort(),
+        )
         expect((yield* sessions.list({ parentID: nested.id })).data).toEqual([])
         expect((yield* sessions.list({ parentID: denied.id })).data).toEqual([])
       }),

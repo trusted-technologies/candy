@@ -67,6 +67,7 @@ import { Permission } from "./permission.js"
 import { Plugin } from "./plugin/service.js"
 import { Project } from "./project.js"
 import { Session } from "./session.js"
+import { candySession } from "./session/candy.js"
 import { SessionExecution } from "./session/execution.js"
 import { SessionMessage } from "./session/message.js"
 import { SessionSchema } from "./session/schema.js"
@@ -662,7 +663,8 @@ const layer = Layer.effect(
               sessionID,
               id: messageID,
               text,
-              delivery: "steer",
+              // A timer is a separate request, never a follow-up from the active Telegram sender.
+              delivery: sessionID === candySession ? "queue" : "steer",
               metadata: { automation: { id: record.id, name: record.name, run: number, dueAt, late } },
             },
             complete({ ...result, note: { ...result.note, lastMessageID: messageID } }, done),
