@@ -14,6 +14,9 @@ test("binds the executing turn without forwarding names, history or newer prompt
   expect(delegation([message, call], "missing", false)).toBeUndefined()
   expect(delegation([message, { id: "notice", type: "synthetic" }, call], "a", false)).toBeUndefined()
   const shell = { id: "result", type: "synthetic", metadata: { source: "shell" } }
+  const restart = { id: "restart", type: "synthetic", metadata: { notice: "restart" } }
+  expect(delegation([message, shell, restart, call], "a", false)).toEqual(author)
+  expect(delegation([message, { ...restart, type: "user" }, call], "a", false)).toBeUndefined()
   expect(delegation([message, shell, call], "a", false)).toEqual(author)
   expect(
     delegation([message, { id: "end", type: "assistant", finish: "stop" }, shell, call], "a", false),

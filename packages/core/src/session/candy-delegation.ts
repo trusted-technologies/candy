@@ -25,7 +25,7 @@ export function delegation(messages: readonly Message[], assistantID: string, ne
     .findLast(
       (m) =>
         m.type === "user" ||
-        (m.type === "synthetic" && m.metadata?.source !== "shell") ||
+      (m.type === "synthetic" && m.metadata?.source !== "shell" && m.metadata?.notice !== "restart") ||
         (m.type === "assistant" && m.finish === "stop"),
     )
   if (source?.type !== "user") return
