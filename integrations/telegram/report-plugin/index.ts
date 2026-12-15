@@ -42,6 +42,9 @@ export default Plugin.define({
   async setup(ctx) {
     await ctx.session.hook("context", (event) => {
       const current = event.messages.findLast((message) => message.role === "user")
+      if (current?.metadata?.candySubagent === true) {
+        for (const name of ["telegram_report_to", "telegram_destinations", "telegram_voice"]) delete event.tools[name]
+      }
       event.system.push({ type: "text", text: communicationContext(current?.metadata) })
       event.messages = event.messages.map((message) => {
         const origin = message.metadata?.candyTelegramOrigin

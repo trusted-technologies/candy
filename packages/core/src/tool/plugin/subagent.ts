@@ -10,6 +10,7 @@ import { Job } from "../../job.js"
 import { Model } from "../../model.js"
 import { Permission } from "../../permission.js"
 import { Session } from "../../session.js"
+import { compatible, delegation } from "../../session/candy-delegation.js"
 import { SessionSchema } from "../../session/schema.js"
 import { SubagentDepth } from "../../session/subagent-depth.js"
 import { SubagentJob } from "../../session/subagent-job.js"
@@ -131,6 +132,13 @@ export const Plugin = {
                 return yield* new ToolFailure({
                   message: `Session ${existing.id} is not a child of the current session`,
                 })
+              const history = (id: typeof context.sessionID) =>
+                sessions.context(id).pipe(
+                  Effect.mapError((error) => new ToolFailure({ message: "Cannot verify delegation context", error })),
+                )
+              const author = delegation(yield* history(parent.id), context.messageID, !!parent.parentID)
+              if (existing && !compatible(existing.metadata?.candyDelegation, author))
+                return yield* new ToolFailure({ message: "Different delegation source. Start a new child session." })
               const override = input.model === undefined ? undefined : yield* resolveModel(input.model)
               // Continuing with a different agent switches the child, mirroring create semantics
               // where an explicit model wins over the agent's configured model, which wins over the inherited one.
@@ -158,6 +166,7 @@ export const Plugin = {
                 (yield* sessions
                   .create({
                     parentID: context.sessionID,
+                    metadata: { ...parent.metadata, candyDelegation: author ?? null },
                     title: input.description,
                     agent: agent.id,
                     model,
@@ -185,6 +194,7 @@ export const Plugin = {
               yield* sessions
                 .prompt({
                   sessionID: child.id,
+                  metadata: { candySubagent: true, ...(author && { candyDelegation: author }) },
                   text:
                     existing === undefined
                       ? ["You are a subagent spawned by another session.", input.prompt].join("\n")

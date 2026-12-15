@@ -713,7 +713,8 @@ describe("SubagentTool", () => {
           const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
           const sessions = yield* Session.Service
           const parent = yield* sessions.create({ location, model: parentModel })
-          const otherParent = yield* sessions.create({ location, model: parentModel })
+          // Candy has one root; a grandchild still belongs to another parent.
+          const otherParent = yield* sessions.create({ parentID: parent.id, model: parentModel })
           const unrelated = yield* sessions.create({
             parentID: otherParent.id,
             title: "other review",
@@ -1121,7 +1122,7 @@ describe("SubagentJob cancellation", () => {
             title: "Persistent parent",
           })
           const highParent = yield* sessions.create({
-            location,
+            parentID: persistentParent.id,
             model: Model.Ref.make({
               providerID: Provider.ID.openai,
               id: Model.ID.make("gpt-6.3-astra"),
