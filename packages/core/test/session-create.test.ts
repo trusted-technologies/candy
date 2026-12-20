@@ -175,6 +175,27 @@ function withTmp<A, E, R>(f: (directory: string) => Effect.Effect<A, E, R>) {
 }
 
 describe("Session.create", () => {
+  it.effect("clears only confirmed idle Candy history and keeps the same root usable", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const root = yield* sessions.create({ location })
+      yield* completeStep(root.id, Agent.ID.make("build"))
+      const [first] = yield* sessions.messages({ sessionID: root.id })
+      yield* completeStep(root.id, Agent.ID.make("build"))
+      const stale = yield* sessions.clearHistory(root.id, first.id).pipe(Effect.flip)
+      expect(stale._tag).toBe("Session.BusyError")
+      const messages = yield* sessions.messages({ sessionID: root.id, order: "asc" })
+      expect(messages).toHaveLength(2)
+      yield* sessions.clearHistory(root.id, messages[1].id)
+      expect(yield* sessions.messages({ sessionID: root.id })).toEqual([])
+      const events = yield* logEvents(sessions, root.id, false).pipe(Stream.runCollect)
+      expect(Array.from(events, (item) => item.type)).toEqual(["session.created", "session.history.cleared"])
+      expect((yield* sessions.create({ location })).id).toBe(root.id)
+      yield* completeStep(root.id, Agent.ID.make("build"))
+      expect(yield* sessions.messages({ sessionID: root.id })).toHaveLength(1)
+    }),
+  )
+
   liveIt.live("preserves the project canonical directory when creating a session in another clone", () =>
     withTmp((directory) =>
       Effect.gen(function* () {

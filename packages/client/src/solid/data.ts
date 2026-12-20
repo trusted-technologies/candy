@@ -937,6 +937,11 @@ export function createData(config: CreateDataInput) {
         sync.complete(`session.message:${event.data.sessionID}`)
         anchored.add(event.data.sessionID)
         return
+      case "session.history.cleared":
+        evictSession(event.data.sessionID)
+        result.session.invalidate(event.data.sessionID)
+        refresh(() => result.session.sync(event.data.sessionID))
+        return
       case "session.deleted":
         markDeleted(event.data.sessionID)
         return

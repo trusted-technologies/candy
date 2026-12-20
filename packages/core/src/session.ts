@@ -25,6 +25,9 @@ import path from "path"
 import { SessionRunner } from "./session/runner/index.js"
 import { SessionStore } from "./session/store.js"
 import { candySession } from "./session/candy.js"
+import { desc, eq } from "drizzle-orm"
+import { EventSequenceTable } from "./event/sql.js"
+import { SessionInboxTable, SessionMessageTable } from "./session/sql.js"
 import { SessionExecution } from "./session/execution.js"
 import {
   AttachmentError,
@@ -150,6 +153,10 @@ export interface Interface {
   }) => Effect.Effect<SessionEnvironment.Variables | undefined, NotFoundError>
   readonly view: (input: { sessionID: SessionSchema.ID; idle: number }) => Effect.Effect<void, NotFoundError>
   readonly remove: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
+  readonly clearHistory: (
+    sessionID: SessionSchema.ID,
+    lastMessageID: SessionMessage.ID,
+  ) => Effect.Effect<void, NotFoundError | BusyError>
   readonly messages: (
     input: SessionStore.MessagesInput,
   ) => Effect.Effect<SessionMessage.Info[], NotFoundError | MessageDecodeError>
@@ -380,6 +387,50 @@ const layer = Layer.effect(
         return yield* environments.get(input.sessionID)
       }),
       view: (input) => sessions.operations.view(input.sessionID, input),
+      clearHistory: Effect.fn("Session.clearHistory")(function* (sessionID, lastMessageID) {
+        if (sessionID !== candySession) return yield* new NotFoundError({ sessionID })
+        yield* result.get(sessionID)
+        const busy = new BusyError({ sessionID })
+        const version = yield* db
+          .select()
+          .from(EventSequenceTable)
+          .where(eq(EventSequenceTable.aggregate_id, sessionID))
+          .get()
+          .pipe(Effect.orDie)
+        if (!version || (yield* execution.isActive(sessionID))) return yield* busy
+        if (
+          (yield* jobs.runningBackground).some(
+            (job) => (job.kind === "subagent" ? job.parentSessionID : job.sessionID) === sessionID,
+          )
+        )
+          return yield* busy
+        const pending = yield* db
+          .select({ id: SessionInboxTable.id })
+          .from(SessionInboxTable)
+          .where(eq(SessionInboxTable.session_id, sessionID))
+          .limit(1)
+          .get()
+          .pipe(Effect.orDie)
+        if (pending) return yield* busy
+        const last = yield* db
+          .select({ id: SessionMessageTable.id })
+          .from(SessionMessageTable)
+          .where(eq(SessionMessageTable.session_id, sessionID))
+          .orderBy(desc(SessionMessageTable.seq))
+          .limit(1)
+          .get()
+          .pipe(Effect.orDie)
+        if (last?.id !== lastMessageID) return yield* busy
+        // A submission during export/confirmation must never be silently discarded.
+        yield* bus.publish(
+          SessionEvent.HistoryCleared,
+          { sessionID },
+          {
+            commit: (seq) => (seq === version.seq + 1 ? Effect.void : Effect.fail(busy)),
+          },
+        )
+        yield* transport.close(sessionID)
+      }),
       remove: Effect.fn("Session.remove")(function* (sessionID) {
         if (sessionID === candySession) return yield* new NotFoundError({ sessionID })
         yield* result.get(sessionID)

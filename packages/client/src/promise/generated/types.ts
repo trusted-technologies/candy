@@ -1551,6 +1551,16 @@ export type SessionContextUsageRawPart = {
   text?: string
 }
 
+export type SessionHistoryCleared = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "session.history.cleared"
+  durable: { aggregateID: string; seq: EventSeq; version: 1 }
+  location?: LocationRef
+  data: { sessionID: SessionID }
+}
+
 export type SessionAgentSelected = {
   id: EventID
   created: number
@@ -3436,6 +3446,7 @@ export type IntegrationInfo = {
 
 export type SessionEventDurable =
   | SessionCreated
+  | SessionHistoryCleared
   | SessionAgentSelected
   | SessionModelSelected
   | SessionMoved
@@ -3495,6 +3506,7 @@ export type V2Event =
   | ModelUpdated
   | AgentUpdated
   | SessionCreated
+  | SessionHistoryCleared
   | SessionAgentSelected
   | SessionModelSelected
   | SessionMoved
@@ -4154,6 +4166,10 @@ export type SessionShellInput = {
 }
 
 export type SessionShellOutput = void
+
+export type SessionClearHistoryInput = { readonly sessionID: string; readonly lastMessageID: string }
+
+export type SessionClearHistoryOutput = void
 
 export type SessionCompactInput = {
   readonly sessionID: string
@@ -5125,6 +5141,7 @@ export type EventSubscribeInput = {
         | "model.updated"
         | "agent.updated"
         | "session.created"
+        | "session.history.cleared"
         | "session.agent.selected"
         | "session.model.selected"
         | "session.moved"

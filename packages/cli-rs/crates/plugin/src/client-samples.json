@@ -24,6 +24,7 @@
 "session.command":{"sessionID":"s0","name":"s0","text":"s0","files":[{"uri":"s2","source":{"type":"inline"},"name":"s2","description":"s2","mention":{"start":1.5,"end":1.5,"text":"s3"}}],"agents":[{"name":"s2","mention":{"start":1.5,"end":1.5,"text":"s3"}}],"skills":[{"id":"s2","mention":{"start":1.5,"end":1.5,"text":"s3"}}],"delivery":"steer"},
 "session.synthetic":{"sessionID":"s0","id":"s1","text":"s0","description":"s1","metadata":{"key":"any"},"delivery":"steer","resume":true},
 "session.shell":{"sessionID":"s0","id":"s1","command":"s0"},
+"session.clearHistory":{"sessionID":"s0","lastMessageID":"s0"},
 "session.compact":{"sessionID":"s0","id":"s1","delivery":"steer"},
 "session.revert.stage":{"sessionID":"s0","messageID":"s0","files":true},
 "session.revert.clear":{"sessionID":"s0"},

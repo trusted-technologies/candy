@@ -51,6 +51,8 @@ import type {
   SessionSyntheticOutput,
   SessionShellInput,
   SessionShellOutput,
+  SessionClearHistoryInput,
+  SessionClearHistoryOutput,
   SessionCompactInput,
   SessionCompactOutput,
   SessionRevertStageInput,
@@ -670,6 +672,14 @@ const EndpointSessionShell = (raw: RawClient["server.session"]) => (input: Sessi
     }).pipe(Effect.mapError(mapClientError)),
   )
 
+const EndpointSessionClearHistory = (raw: RawClient["server.session"]) => (input: SessionClearHistoryInput) =>
+  preserveEffect<SessionClearHistoryOutput>()(
+    raw["session.clearHistory"]({
+      params: { sessionID: input["sessionID"] },
+      payload: { lastMessageID: input["lastMessageID"] },
+    }).pipe(Effect.mapError(mapClientError)),
+  )
+
 const EndpointSessionCompact = (raw: RawClient["server.session"]) => (input: SessionCompactInput) =>
   preserveEffect<SessionCompactOutput>()(
     raw["session.compact"]({
@@ -845,6 +855,7 @@ const adaptGroupSession = (raw: RawClient["server.session"]) => ({
   command: EndpointSessionCommand(raw),
   synthetic: EndpointSessionSynthetic(raw),
   shell: EndpointSessionShell(raw),
+  clearHistory: EndpointSessionClearHistory(raw),
   compact: EndpointSessionCompact(raw),
   revert: {
     stage: EndpointSessionRevertStage(raw),

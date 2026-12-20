@@ -678,8 +678,11 @@ export namespace RevertEvent {
   })
 }
 
+export const HistoryCleared = Event.durable({ type: "session.history.cleared", ...options, schema: Base })
+
 export const Definitions = Event.inventory(
   Created,
+  HistoryCleared,
   AgentSelected,
   ModelSelected,
   Moved,

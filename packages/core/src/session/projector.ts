@@ -33,6 +33,7 @@ import { SessionHistory } from "./history.js"
 import { CodeModeRepl } from "../codemode/repl.js"
 import { ProjectTable } from "../project/sql.js"
 import { AutomationTable } from "../automation/sql.js"
+import { EventTable } from "../event/sql.js"
 
 type DatabaseService = Database.Interface["db"]
 type MessageEvent = Exclude<
@@ -1045,6 +1046,38 @@ function projectSession(
           ...(event.data.projectID ? { project_id: event.data.projectID } : {}),
           workspace_id: event.data.location.workspaceID ?? null,
           time_updated: event.created,
+        })
+      })
+    case SessionEvent.HistoryCleared.type:
+      return Effect.gen(function* () {
+        const id = event.data.sessionID
+        yield* SessionBlob.releaseSession(db, id)
+        yield* repl.releaseSession(db, id)
+        yield* db.delete(SessionMessageTable).where(eq(SessionMessageTable.session_id, id)).run().pipe(Effect.orDie)
+        yield* InstructionState.rewind(db, id, 0)
+        // Keep the creation record and monotonic cursor for connected clients.
+        yield* db
+          .delete(EventTable)
+          .where(and(eq(EventTable.aggregate_id, id), gt(EventTable.seq, 0), lt(EventTable.seq, event.durable.seq)))
+          .run()
+          .pipe(Effect.orDie)
+        yield* setSession(db, id, {
+          ...terminalSummary(undefined, false),
+          title: null,
+          revert: null,
+          summary_additions: null,
+          summary_deletions: null,
+          summary_files: null,
+          summary_diffs: null,
+          time_compacting: null,
+          time_viewed: null,
+          time_updated: event.created,
+          cost: 0,
+          tokens_input: 0,
+          tokens_output: 0,
+          tokens_reasoning: 0,
+          tokens_cache_read: 0,
+          tokens_cache_write: 0,
         })
       })
     case SessionEvent.Deleted.type:

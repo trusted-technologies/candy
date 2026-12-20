@@ -330,6 +330,15 @@ pub fn session_shell(input: &SessionShellInput) -> Call<()> {
     call
 }
 
+/// `POST /api/session/:sessionID/clear-history` (`clearHistory`)
+pub fn session_clear_history(input: &SessionClearHistoryInput) -> Call<()> {
+    let mut call = Call::new("POST", String::new(), Reply::Empty, 204, &[400, 401, 404, 409]);
+    call.path = format!("/api/session/{}/clear-history", call.param(&input.session_id));
+    call.object();
+    call.field("lastMessageID", &input.last_message_id);
+    call
+}
+
 /// `POST /api/session/:sessionID/compact` (`compact`)
 pub fn session_compact(input: &SessionCompactInput) -> Call<SessionCompactOutput> {
     let mut call = Call::new("POST", String::new(), Reply::Data, 200, &[400, 401, 404, 409]);
@@ -2694,6 +2703,13 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 session_id: field(input, "sessionID")?,
                 id: field(input, "id")?,
                 command: field(input, "command")?,
+            })
+            .cast())
+        })()),
+        "session.clearHistory" => Some((|| {
+            Ok(session_clear_history(&SessionClearHistoryInput {
+                session_id: field(input, "sessionID")?,
+                last_message_id: field(input, "lastMessageID")?,
             })
             .cast())
         })()),

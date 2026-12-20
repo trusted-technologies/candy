@@ -2731,6 +2731,86 @@
         }
       }
     },
+    "/api/session/{sessionID}/clear-history": {
+      "post": {
+        "tags": ["session"],
+        "operationId": "session.clearHistory",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Session.ID"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SessionBusyError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionBusyErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Clear idle Candy history",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lastMessageID": {
+                    "$ref": "#/components/schemas/Session.Message.ID"
+                  }
+                },
+                "required": ["lastMessageID"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/session/{sessionID}/compact": {
       "post": {
         "tags": ["session"],
@@ -11292,6 +11372,7 @@
                     "model.updated",
                     "agent.updated",
                     "session.created",
+                    "session.history.cleared",
                     "session.agent.selected",
                     "session.model.selected",
                     "session.moved",
@@ -11407,6 +11488,7 @@
                           "model.updated",
                           "agent.updated",
                           "session.created",
+                          "session.history.cleared",
                           "session.agent.selected",
                           "session.model.selected",
                           "session.moved",
@@ -28732,6 +28814,9 @@
             "$ref": "#/components/schemas/session.created"
           },
           {
+            "$ref": "#/components/schemas/session.history.cleared"
+          },
+          {
             "$ref": "#/components/schemas/session.agent.selected"
           },
           {
@@ -31945,6 +32030,9 @@
             "$ref": "#/components/schemas/session.created"
           },
           {
+            "$ref": "#/components/schemas/session.history.cleared"
+          },
+          {
             "$ref": "#/components/schemas/session.agent.selected"
           },
           {
@@ -34860,6 +34948,55 @@
               }
             },
             "required": ["sessionID", "parentID", "boundary"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "created", "type", "durable", "data"],
+        "additionalProperties": false
+      },
+      "session.history.cleared": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Event.ID"
+          },
+          "created": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["session.history.cleared"]
+          },
+          "durable": {
+            "type": "object",
+            "properties": {
+              "aggregateID": {
+                "type": "string"
+              },
+              "seq": {
+                "$ref": "#/components/schemas/Event.Seq"
+              },
+              "version": {
+                "$ref": "#/components/schemas/Event.VersionEncoded_c77c5abcb68d"
+              }
+            },
+            "required": ["aggregateID", "seq", "version"],
+            "additionalProperties": false
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location.Ref"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "$ref": "#/components/schemas/Session.ID"
+              }
+            },
+            "required": ["sessionID"],
             "additionalProperties": false
           }
         },

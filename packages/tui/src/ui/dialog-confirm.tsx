@@ -10,6 +10,7 @@ export type DialogConfirmProps = {
   message: string
   onConfirm?: () => void
   onCancel?: () => void
+  defaultCancel?: boolean
   label?: {
     confirm?: string
     cancel?: string
@@ -23,7 +24,7 @@ export function DialogConfirm(props: DialogConfirmProps) {
   const theme = useTheme().surface("dialog")
   const newDesigns = useNewDesigns()
   const [store, setStore] = createStore({
-    active: "confirm" as "confirm" | "cancel",
+    active: (props.defaultCancel ? "cancel" : "confirm") as "confirm" | "cancel",
   })
 
   const choose = (key: "confirm" | "cancel") => {

@@ -45,6 +45,8 @@ import type {
   SessionSyntheticOutput,
   SessionShellInput,
   SessionShellOutput,
+  SessionClearHistoryInput,
+  SessionClearHistoryOutput,
   SessionCompactInput,
   SessionCompactOutput,
   SessionRevertStageInput,
@@ -892,6 +894,18 @@ export function make(options: ClientOptions) {
             body: { id: input["id"], command: input["command"] },
             successStatus: 204,
             declaredStatuses: [400, 401, 404, 409, 503],
+            empty: true,
+          },
+          requestOptions,
+        ),
+      clearHistory: (input: SessionClearHistoryInput, requestOptions?: RequestOptions) =>
+        request<SessionClearHistoryOutput>(
+          {
+            method: "POST",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}/clear-history`,
+            body: { lastMessageID: input["lastMessageID"] },
+            successStatus: 204,
+            declaredStatuses: [400, 401, 404, 409],
             empty: true,
           },
           requestOptions,

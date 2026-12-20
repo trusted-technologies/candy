@@ -1728,6 +1728,24 @@ test.each([
   }
 })
 
+test("clearing Candy history drops the loaded transcript without deleting the session", async () => {
+  const setup = transcript(notes(1, 3))
+  try {
+    await setup.data.session.message.sync("ses_refresh")
+    expect(setup.ids()).toHaveLength(3)
+    setup.emit({
+      id: "evt_clear",
+      created: 1,
+      type: "session.history.cleared",
+      durable: { aggregateID: "ses_refresh", seq: 1, version: 1 },
+      data: { sessionID: "ses_refresh" },
+    } as OpenCodeEvent)
+    expect(setup.ids()).toEqual([])
+  } finally {
+    setup.dispose()
+  }
+})
+
 test("a committed revert at a queued prompt keeps the replies delivered before it", async () => {
   // msg_3 was queued during the first turn, so it keeps an ID older than msg_4, the reply delivered ahead of it.
   const order = [1, 2, 4, 3, 5]

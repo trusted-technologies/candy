@@ -459,6 +459,18 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         }),
       )
       .handle(
+        "session.clearHistory",
+        Effect.fnUntraced(function* (ctx) {
+          yield* session
+            .clearHistory(ctx.params.sessionID, ctx.payload.lastMessageID)
+            .pipe(
+              Effect.catchTag("Session.NotFoundError", missingSession),
+              Effect.catchTag("Session.BusyError", busySession),
+            )
+          return HttpApiSchema.NoContent.make()
+        }),
+      )
+      .handle(
         "session.compact",
         Effect.fnUntraced(function* (ctx) {
           return {

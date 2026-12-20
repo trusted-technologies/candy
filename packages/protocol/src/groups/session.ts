@@ -510,6 +510,14 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
         ),
     )
     .add(
+      HttpApiEndpoint.post("session.clearHistory", "/api/session/:sessionID/clear-history", {
+        params: { sessionID: Session.ID },
+        payload: Schema.Struct({ lastMessageID: SessionMessage.ID }),
+        success: HttpApiSchema.NoContent,
+        error: [SessionNotFoundError, SessionBusyError],
+      }).annotateMerge(OpenApi.annotations({ identifier: "session.clearHistory", summary: "Clear idle Candy history" })),
+    )
+    .add(
       HttpApiEndpoint.post("session.compact", "/api/session/:sessionID/compact", {
         params: { sessionID: Session.ID },
         payload: Schema.Struct({

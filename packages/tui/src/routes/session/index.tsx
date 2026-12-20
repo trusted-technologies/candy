@@ -68,6 +68,7 @@ import { useTerminalDimensions } from "../../util/terminal-dimensions"
 import { useClient } from "../../context/client"
 import { useEditorContext } from "../../context/editor"
 import { useDialog } from "../../ui/dialog"
+import { DialogConfirm } from "../../ui/dialog-confirm"
 import { clickedLink } from "../../ui/link"
 import { DialogSelect } from "../../ui/dialog-select"
 import { DialogSessionRename } from "../../component/dialog-session-rename"
@@ -1306,7 +1307,57 @@ export function Session(props: {
     },
   ]
 
+  const clearHistory = (archive: boolean) => {
+    const lastMessageID = messages().at(-1)?.id
+    if (!lastMessageID || data.session.status(sessionID) === "running") {
+      dialog.clear()
+      return toast.show({ message: lastMessageID ? "Дождитесь окончания ответа" : "История пуста", variant: "info" })
+    }
+    const clear = async () => {
+      const file = path.join(paths.state, "candy-archives", `history-${Date.now()}-${crypto.randomUUID()}.json`)
+      if (archive) {
+        const transcript = await client.api.experimental.session.export({ sessionID, sanitize: false })
+        if (transcript.messages.at(-1)?.id !== lastMessageID) throw new Error("История изменилась. Повторите /reset.")
+        await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
+        await writeFile(file, JSON.stringify(transcript), { flag: "wx", mode: 0o600, flush: true })
+      }
+      await client.api.session.clearHistory({ sessionID, lastMessageID })
+      toast.show({ message: archive ? `История очищена. Архив: ${file}` : "История очищена", variant: "success" })
+    }
+    dialog.replace(() => (
+      <DialogConfirm
+        defaultCancel
+        title={archive ? "Начать с чистого контекста?" : "Удалить историю без архива?"}
+        message={
+          archive
+            ? `Общая история Candy будет сохранена в ${path.join(paths.state, "candy-archives")} и очищена для всех.`
+            : "Общая история Candy и контекст будут удалены для всех. Отменить это действие нельзя."
+        }
+        label={{ confirm: archive ? "Сохранить и очистить" : "Удалить", cancel: "Отмена" }}
+        onConfirm={() => void clear().catch((error) => toast.error(error))}
+      />
+    ))
+  }
+
   const baseCommands = createMemo(() => [
+    ...(session()?.parentID
+      ? []
+      : [
+          {
+            title: "Clear shared history",
+            id: "session.history.clear",
+            group: "Session",
+            slash: { name: "clear" },
+            run: () => clearHistory(false),
+          },
+          {
+            title: "Archive and reset shared history",
+            id: "session.history.reset",
+            group: "Session",
+            slash: { name: "reset" },
+            run: () => clearHistory(true),
+          },
+        ]),
     {
       title: "Rename session",
       id: "session.rename",

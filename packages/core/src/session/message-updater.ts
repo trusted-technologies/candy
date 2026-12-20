@@ -492,6 +492,7 @@ export function update(adapter: Adapter, event: SessionEvent.DurableEvent): Effe
     case "session.metadata.updated":
     case "session.permissions":
     case "session.deleted":
+    case "session.history.cleared":
     case "session.forked":
     case "session.inbox.delivered":
     case "session.inbox.enqueued":

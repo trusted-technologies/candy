@@ -1116,6 +1116,13 @@ pub struct SessionShellInput {
     pub command: String,
 }
 
+/// Input of `Client::session_clear_history`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SessionClearHistoryInput {
+    pub session_id: SessionID,
+    pub last_message_id: SessionMessageID,
+}
+
 /// Input of `Client::session_compact`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SessionCompactInput {
@@ -3497,6 +3504,26 @@ pub struct SessionCreated {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionHistoryClearedData {
+    #[serde(rename = "sessionID")]
+    pub session_id: SessionID,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionHistoryCleared {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<IndexMap<String, serde_json::Value>>,
+    pub r#type: tag::SessionHistoryCleared,
+    pub durable: SessionCreatedDurable,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: SessionHistoryClearedData,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionAgentSelectedData {
     #[serde(rename = "sessionID")]
     pub session_id: SessionID,
@@ -3653,12 +3680,6 @@ pub struct SessionViewed {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct SessionArchivedData {
-    #[serde(rename = "sessionID")]
-    pub session_id: SessionID,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionArchived {
     pub id: EventID,
     #[serde(serialize_with = "crate::ser::number")]
@@ -3669,7 +3690,7 @@ pub struct SessionArchived {
     pub durable: SessionCreatedDurable,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationRef>,
-    pub data: SessionArchivedData,
+    pub data: SessionHistoryClearedData,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -3683,7 +3704,7 @@ pub struct SessionUnarchived {
     pub durable: SessionCreatedDurable,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationRef>,
-    pub data: SessionArchivedData,
+    pub data: SessionHistoryClearedData,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -3705,7 +3726,7 @@ pub struct SessionDeleted {
     pub durable: SessionDeletedDurable,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationRef>,
-    pub data: SessionArchivedData,
+    pub data: SessionHistoryClearedData,
 }
 
 string_type!(InstructionHash, "`Instruction.Hash`");
@@ -3931,7 +3952,7 @@ pub struct SessionExecutionStarted {
     pub durable: SessionCreatedDurable,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationRef>,
-    pub data: SessionArchivedData,
+    pub data: SessionHistoryClearedData,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -3945,7 +3966,7 @@ pub struct SessionExecutionSucceeded {
     pub durable: SessionCreatedDurable,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationRef>,
-    pub data: SessionArchivedData,
+    pub data: SessionHistoryClearedData,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -4662,7 +4683,7 @@ pub struct SessionRevertCleared {
     pub durable: SessionCreatedDurable,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationRef>,
-    pub data: SessionArchivedData,
+    pub data: SessionHistoryClearedData,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -4805,6 +4826,7 @@ pub struct SessionMessageContentUpdated {
 #[serde(untagged)]
 pub enum SessionEventDurable {
     SessionCreated(SessionCreated),
+    SessionHistoryCleared(SessionHistoryCleared),
     SessionAgentSelected(SessionAgentSelected),
     SessionModelSelected(SessionModelSelected),
     SessionMoved(SessionMoved),
@@ -4867,6 +4889,7 @@ impl SessionEventDurable {
     pub fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
         match raw.field("type").as_str() {
             Some("session.created") => raw.variant().map(Self::SessionCreated),
+            Some("session.history.cleared") => raw.variant().map(Self::SessionHistoryCleared),
             Some("session.agent.selected") => raw.variant().map(Self::SessionAgentSelected),
             Some("session.model.selected") => raw.variant().map(Self::SessionModelSelected),
             Some("session.moved") => raw.variant().map(Self::SessionMoved),
@@ -4925,6 +4948,7 @@ impl SessionEventDurable {
     pub fn tag(&self) -> &str {
         match self {
             Self::SessionCreated(value) => value.r#type.as_str(),
+            Self::SessionHistoryCleared(value) => value.r#type.as_str(),
             Self::SessionAgentSelected(value) => value.r#type.as_str(),
             Self::SessionModelSelected(value) => value.r#type.as_str(),
             Self::SessionMoved(value) => value.r#type.as_str(),
@@ -4981,6 +5005,7 @@ impl SessionEventDurable {
     pub fn id(&self) -> &str {
         match self {
             Self::SessionCreated(value) => value.id.as_str(),
+            Self::SessionHistoryCleared(value) => value.id.as_str(),
             Self::SessionAgentSelected(value) => value.id.as_str(),
             Self::SessionModelSelected(value) => value.id.as_str(),
             Self::SessionMoved(value) => value.id.as_str(),
@@ -5037,6 +5062,7 @@ impl SessionEventDurable {
     pub fn created(&self) -> f64 {
         match self {
             Self::SessionCreated(value) => value.created,
+            Self::SessionHistoryCleared(value) => value.created,
             Self::SessionAgentSelected(value) => value.created,
             Self::SessionModelSelected(value) => value.created,
             Self::SessionMoved(value) => value.created,
@@ -5093,6 +5119,7 @@ impl SessionEventDurable {
     pub fn metadata(&self) -> Option<&IndexMap<String, serde_json::Value>> {
         match self {
             Self::SessionCreated(value) => value.metadata.as_ref(),
+            Self::SessionHistoryCleared(value) => value.metadata.as_ref(),
             Self::SessionAgentSelected(value) => value.metadata.as_ref(),
             Self::SessionModelSelected(value) => value.metadata.as_ref(),
             Self::SessionMoved(value) => value.metadata.as_ref(),
@@ -5149,6 +5176,7 @@ impl SessionEventDurable {
     pub fn durable_aggregate_id(&self) -> &str {
         match self {
             Self::SessionCreated(value) => value.durable.aggregate_id.as_str(),
+            Self::SessionHistoryCleared(value) => value.durable.aggregate_id.as_str(),
             Self::SessionAgentSelected(value) => value.durable.aggregate_id.as_str(),
             Self::SessionModelSelected(value) => value.durable.aggregate_id.as_str(),
             Self::SessionMoved(value) => value.durable.aggregate_id.as_str(),
@@ -5207,6 +5235,7 @@ impl SessionEventDurable {
     pub fn durable_seq(&self) -> EventSeq {
         match self {
             Self::SessionCreated(value) => value.durable.seq,
+            Self::SessionHistoryCleared(value) => value.durable.seq,
             Self::SessionAgentSelected(value) => value.durable.seq,
             Self::SessionModelSelected(value) => value.durable.seq,
             Self::SessionMoved(value) => value.durable.seq,
@@ -5265,6 +5294,7 @@ impl SessionEventDurable {
     pub fn durable_version(&self) -> i64 {
         match self {
             Self::SessionCreated(value) => value.durable.version,
+            Self::SessionHistoryCleared(value) => value.durable.version,
             Self::SessionAgentSelected(value) => value.durable.version,
             Self::SessionModelSelected(value) => value.durable.version,
             Self::SessionMoved(value) => value.durable.version,
@@ -5323,6 +5353,7 @@ impl SessionEventDurable {
     pub fn location(&self) -> Option<&LocationRef> {
         match self {
             Self::SessionCreated(value) => value.location.as_ref(),
+            Self::SessionHistoryCleared(value) => value.location.as_ref(),
             Self::SessionAgentSelected(value) => value.location.as_ref(),
             Self::SessionModelSelected(value) => value.location.as_ref(),
             Self::SessionMoved(value) => value.location.as_ref(),
@@ -5379,6 +5410,7 @@ impl SessionEventDurable {
     pub fn data_session_id(&self) -> &str {
         match self {
             Self::SessionCreated(value) => value.data.session_id.as_str(),
+            Self::SessionHistoryCleared(value) => value.data.session_id.as_str(),
             Self::SessionAgentSelected(value) => value.data.session_id.as_str(),
             Self::SessionModelSelected(value) => value.data.session_id.as_str(),
             Self::SessionMoved(value) => value.data.session_id.as_str(),
@@ -5463,6 +5495,7 @@ impl SessionLogItem {
     pub fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
         match raw.field("type").as_str() {
             Some("session.created")
+            | Some("session.history.cleared")
             | Some("session.agent.selected")
             | Some("session.model.selected")
             | Some("session.moved")
@@ -9761,7 +9794,7 @@ pub struct SessionIdle {
     pub r#type: tag::SessionIdle,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationRef>,
-    pub data: SessionArchivedData,
+    pub data: SessionHistoryClearedData,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -9842,7 +9875,7 @@ pub struct TuiSessionSelect {
     pub r#type: tag::TuiSessionSelect,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationRef>,
-    pub data: SessionArchivedData,
+    pub data: SessionHistoryClearedData,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -10064,6 +10097,7 @@ pub enum V2Event {
     ModelUpdated(ModelUpdated),
     AgentUpdated(AgentUpdated),
     SessionCreated(SessionCreated),
+    SessionHistoryCleared(SessionHistoryCleared),
     SessionAgentSelected(SessionAgentSelected),
     SessionModelSelected(SessionModelSelected),
     SessionMoved(SessionMoved),
@@ -10184,6 +10218,7 @@ impl V2Event {
             Some("model.updated") => raw.variant().map(Self::ModelUpdated),
             Some("agent.updated") => raw.variant().map(Self::AgentUpdated),
             Some("session.created") => raw.variant().map(Self::SessionCreated),
+            Some("session.history.cleared") => raw.variant().map(Self::SessionHistoryCleared),
             Some("session.agent.selected") => raw.variant().map(Self::SessionAgentSelected),
             Some("session.model.selected") => raw.variant().map(Self::SessionModelSelected),
             Some("session.moved") => raw.variant().map(Self::SessionMoved),
@@ -10300,6 +10335,7 @@ impl V2Event {
             Self::ModelUpdated(value) => value.r#type.as_str(),
             Self::AgentUpdated(value) => value.r#type.as_str(),
             Self::SessionCreated(value) => value.r#type.as_str(),
+            Self::SessionHistoryCleared(value) => value.r#type.as_str(),
             Self::SessionAgentSelected(value) => value.r#type.as_str(),
             Self::SessionModelSelected(value) => value.r#type.as_str(),
             Self::SessionMoved(value) => value.r#type.as_str(),
@@ -10414,6 +10450,7 @@ impl V2Event {
             Self::ModelUpdated(value) => value.id.as_str(),
             Self::AgentUpdated(value) => value.id.as_str(),
             Self::SessionCreated(value) => value.id.as_str(),
+            Self::SessionHistoryCleared(value) => value.id.as_str(),
             Self::SessionAgentSelected(value) => value.id.as_str(),
             Self::SessionModelSelected(value) => value.id.as_str(),
             Self::SessionMoved(value) => value.id.as_str(),
@@ -10528,6 +10565,7 @@ impl V2Event {
             Self::ModelUpdated(value) => Some(value.created),
             Self::AgentUpdated(value) => Some(value.created),
             Self::SessionCreated(value) => Some(value.created),
+            Self::SessionHistoryCleared(value) => Some(value.created),
             Self::SessionAgentSelected(value) => Some(value.created),
             Self::SessionModelSelected(value) => Some(value.created),
             Self::SessionMoved(value) => Some(value.created),
@@ -10641,6 +10679,7 @@ impl V2Event {
             Self::ModelUpdated(value) => value.metadata.as_ref(),
             Self::AgentUpdated(value) => value.metadata.as_ref(),
             Self::SessionCreated(value) => value.metadata.as_ref(),
+            Self::SessionHistoryCleared(value) => value.metadata.as_ref(),
             Self::SessionAgentSelected(value) => value.metadata.as_ref(),
             Self::SessionModelSelected(value) => value.metadata.as_ref(),
             Self::SessionMoved(value) => value.metadata.as_ref(),
@@ -10747,6 +10786,7 @@ impl V2Event {
     pub fn durable_aggregate_id(&self) -> Option<&str> {
         match self {
             Self::SessionCreated(value) => Some(value.durable.aggregate_id.as_str()),
+            Self::SessionHistoryCleared(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionAgentSelected(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionModelSelected(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionMoved(value) => Some(value.durable.aggregate_id.as_str()),
@@ -10861,6 +10901,7 @@ impl V2Event {
     pub fn durable_seq(&self) -> Option<EventSeq> {
         match self {
             Self::SessionCreated(value) => Some(value.durable.seq),
+            Self::SessionHistoryCleared(value) => Some(value.durable.seq),
             Self::SessionAgentSelected(value) => Some(value.durable.seq),
             Self::SessionModelSelected(value) => Some(value.durable.seq),
             Self::SessionMoved(value) => Some(value.durable.seq),
@@ -10975,6 +11016,7 @@ impl V2Event {
     pub fn durable_version(&self) -> Option<i64> {
         match self {
             Self::SessionCreated(value) => Some(value.durable.version),
+            Self::SessionHistoryCleared(value) => Some(value.durable.version),
             Self::SessionAgentSelected(value) => Some(value.durable.version),
             Self::SessionModelSelected(value) => Some(value.durable.version),
             Self::SessionMoved(value) => Some(value.durable.version),
@@ -11099,6 +11141,7 @@ pub enum EventKind {
     ModelUpdated,
     AgentUpdated,
     SessionCreated,
+    SessionHistoryCleared,
     SessionAgentSelected,
     SessionModelSelected,
     SessionMoved,
@@ -11202,7 +11245,7 @@ pub enum EventKind {
 
 impl EventKind {
     /// How many kinds there are, `Unknown` included.
-    pub const COUNT: usize = 108;
+    pub const COUNT: usize = 109;
 
     /// The kind an event whose `type` is `tag` decodes to.
     pub fn from_tag(tag: &str) -> Self {
@@ -11216,6 +11259,7 @@ impl EventKind {
             "model.updated" => Self::ModelUpdated,
             "agent.updated" => Self::AgentUpdated,
             "session.created" => Self::SessionCreated,
+            "session.history.cleared" => Self::SessionHistoryCleared,
             "session.agent.selected" => Self::SessionAgentSelected,
             "session.model.selected" => Self::SessionModelSelected,
             "session.moved" => Self::SessionMoved,
@@ -11337,6 +11381,7 @@ impl V2Event {
             Self::ModelUpdated(_) => EventKind::ModelUpdated,
             Self::AgentUpdated(_) => EventKind::AgentUpdated,
             Self::SessionCreated(_) => EventKind::SessionCreated,
+            Self::SessionHistoryCleared(_) => EventKind::SessionHistoryCleared,
             Self::SessionAgentSelected(_) => EventKind::SessionAgentSelected,
             Self::SessionModelSelected(_) => EventKind::SessionModelSelected,
             Self::SessionMoved(_) => EventKind::SessionMoved,
@@ -15727,8 +15772,8 @@ pub mod tag {
         SessionExecutionInterrupted = "session.execution.interrupted",
         SessionExecutionStarted = "session.execution.started",
         SessionExecutionSucceeded = "session.execution.succeeded", SessionForked = "session.forked",
-        SessionIdle = "session.idle", SessionInboxCancelled = "session.inbox.cancelled",
-        SessionInboxDelivered = "session.inbox.delivered",
+        SessionHistoryCleared = "session.history.cleared", SessionIdle = "session.idle",
+        SessionInboxCancelled = "session.inbox.cancelled", SessionInboxDelivered = "session.inbox.delivered",
         SessionInboxDeliveryChanged = "session.inbox.delivery.changed", SessionInboxEnqueued = "session.inbox.enqueued",
         SessionInstructionsUpdated = "session.instructions.updated",
         SessionMessageContentUpdated = "session.message.content.updated",

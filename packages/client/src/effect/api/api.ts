@@ -260,6 +260,12 @@ export type SessionShellInput = {
 export type SessionShellOutput = void
 export type SessionShellOperation<E = never> = (input: SessionShellInput) => Effect.Effect<SessionShellOutput, E>
 
+export type SessionClearHistoryInput = { readonly sessionID: Session.ID; readonly lastMessageID: SessionMessage.ID }
+export type SessionClearHistoryOutput = void
+export type SessionClearHistoryOperation<E = never> = (
+  input: SessionClearHistoryInput,
+) => Effect.Effect<SessionClearHistoryOutput, E>
+
 export type SessionCompactInput = {
   readonly sessionID: Session.ID
   readonly id?: SessionMessage.ID | undefined
@@ -428,6 +434,7 @@ export interface SessionApi<E = never> {
   readonly command: SessionCommandOperation<E>
   readonly synthetic: SessionSyntheticOperation<E>
   readonly shell: SessionShellOperation<E>
+  readonly clearHistory: SessionClearHistoryOperation<E>
   readonly compact: SessionCompactOperation<E>
   readonly revert: {
     readonly stage: SessionRevertStageOperation<E>
@@ -665,6 +672,17 @@ export type ExperimentalSessionLogOutput =
             readonly permissions?: Permission.Ruleset | undefined
             readonly version: string
           }
+        }
+      | {
+          readonly id: Event.ID
+          readonly created: number
+          readonly metadata?: { readonly [x: string]: unknown } | undefined
+          readonly type: "session.history.cleared"
+          readonly durable: { readonly aggregateID: string; readonly seq: Event.Seq; readonly version: Event.Version }
+          readonly location?:
+            | { readonly directory: AbsolutePath; readonly workspaceID?: Workspace.ID | undefined }
+            | undefined
+          readonly data: { readonly sessionID: Session.ID }
         }
       | {
           readonly id: Event.ID
@@ -2205,6 +2223,7 @@ export type EventSubscribeInput = {
         | "model.updated"
         | "agent.updated"
         | "session.created"
+        | "session.history.cleared"
         | "session.agent.selected"
         | "session.model.selected"
         | "session.moved"
