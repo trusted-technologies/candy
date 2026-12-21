@@ -10,10 +10,9 @@ type Destination = { route: string; title: string }
 type Response = { error?: string; destinations?: Destination[]; status?: string; route?: string }
 type Report = { route: string; report: string }
 
-const socket = join(
-  process.env.CANDY_TELEGRAM_STATE_DIR ?? join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "candy-telegram"),
-  "report.sock",
-)
+const directory =
+  process.env.CANDY_TELEGRAM_STATE_DIR ?? join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "candy-telegram")
+const socket = join(directory, "report.sock")
 
 function broker(command: object): Promise<Response> {
   return new Promise((resolve, reject) => {
@@ -40,12 +39,12 @@ function broker(command: object): Promise<Response> {
 export default Plugin.define({
   id: "candy-telegram-reports",
   async setup(ctx) {
-    await ctx.session.hook("context", (event) => {
+    await ctx.session.hook("context", async (event) => {
       const current = event.messages.findLast((message) => message.role === "user")
       if (current?.metadata?.candySubagent === true) {
         for (const name of ["telegram_report_to", "telegram_destinations", "telegram_voice"]) delete event.tools[name]
       }
-      event.system.push({ type: "text", text: communicationContext(current?.metadata) })
+      event.system.push({ type: "text", text: await communicationContext(current?.metadata, directory) })
       event.messages = event.messages.map((message) => {
         const origin = message.metadata?.candyTelegramOrigin
         if (message.role !== "user" || !origin) return message
